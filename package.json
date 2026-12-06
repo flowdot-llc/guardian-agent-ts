@@ -72,7 +72,7 @@
   "dependencies": {
     "ulidx": "^2.3.0",
     "yaml": "^2.4.0",
-    "@flowdot.ai/pq": "file:../flowdot-pq"
+    "@flowdot.ai/pq": "^0.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
