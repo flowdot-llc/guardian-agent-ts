@@ -72,7 +72,7 @@ describe('parseArgs', () => {
   });
 
   it('returns empty result on no args', () => {
-    expect(parseArgs([])).toEqual({ path: undefined, pubkeyPath: undefined });
+    expect(parseArgs([])).toEqual({ path: undefined, pubkeyPath: undefined, pubkeyPaths: [], requireHybrid: false });
   });
 });
 

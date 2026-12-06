@@ -14,8 +14,28 @@ export {
   signRecord,
   verifyRecord,
   SIGNATURE_PREFIX,
+  HYBRID_SIGNATURE_PREFIX,
+  AUDIT_SIGNATURE_CONTEXT,
+  generateHybridKeyPair,
+  loadHybridSigningKey,
+  hybridPublicKeyFor,
+  loadVerifyKey,
+  isHybridKey,
 } from './signature.js';
-export type { Ed25519KeyPair } from './signature.js';
+export type {
+  Ed25519KeyPair,
+  HybridSigningKey,
+  HybridPublicKey,
+  AuditSigningKey,
+  AuditVerifyKey,
+} from './signature.js';
+export {
+  loadOrCreateHybridAuditKey,
+  HYBRID_SECRET_FILE,
+  HYBRID_PUBLIC_FILE,
+  LEGACY_PUBLIC_FILE,
+} from './keystore.js';
+export type { HybridAuditKey } from './keystore.js';
 export {
   httpAttestor,
   nullAttestor,

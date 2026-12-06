@@ -4,7 +4,8 @@
  *
  * Usage:
  *   guardian-verify <audit.jsonl>                    # verify hash chain
- *   guardian-verify <audit.jsonl> --pubkey <pem>     # verify hash chain + signatures
+ *   guardian-verify <audit.jsonl> --pubkey <file>    # verify hash chain + signatures
+ *   guardian-verify <audit.jsonl> --pubkey <old.pem> --pubkey <audit.pq.pub> --require-hybrid
  *
  * Exit codes:
  *   0 — all verifications passed
@@ -15,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 
 import { AuditLogReader } from '../audit/reader.js';
-import { loadPublicKey } from '../audit/signature.js';
+import { loadVerifyKey } from '../audit/signature.js';
 import { GuardianIntegrityError } from '../errors.js';
 
 export interface VerifyResult {
@@ -28,14 +29,20 @@ export interface VerifyResult {
 
 export interface VerifyArgs {
   path: string | undefined;
+  /** First --pubkey (kept for callers of the 0.2 API). */
   pubkeyPath: string | undefined;
+  /** Every --pubkey, in order. */
+  pubkeyPaths?: string[];
+  /** --require-hybrid: every record must carry a post-quantum hybrid signature. */
+  requireHybrid?: boolean;
 }
 
 /** Parse argv. Returns the parsed args or null on usage error. */
 export function parseArgs(argv: readonly string[]): VerifyArgs | null {
   const args = argv.slice();
   let path: string | undefined;
-  let pubkeyPath: string | undefined;
+  const pubkeyPaths: string[] = [];
+  let requireHybrid = false;
 
   while (args.length > 0) {
     const a = args.shift();
@@ -44,7 +51,9 @@ export function parseArgs(argv: readonly string[]): VerifyArgs | null {
     if (a === '--pubkey') {
       const next = args.shift();
       if (next === undefined) return null;
-      pubkeyPath = next;
+      pubkeyPaths.push(next);
+    } else if (a === '--require-hybrid') {
+      requireHybrid = true;
     } else if (a === '--help' || a === '-h') {
       return { path: undefined, pubkeyPath: undefined };
     } else if (a.startsWith('--')) {
@@ -55,7 +64,7 @@ export function parseArgs(argv: readonly string[]): VerifyArgs | null {
     }
   }
 
-  return { path, pubkeyPath };
+  return { path, pubkeyPath: pubkeyPaths[0], pubkeyPaths, requireHybrid };
 }
 
 /** Run a verification given parsed args. */
@@ -88,11 +97,20 @@ export async function runVerify(args: VerifyArgs): Promise<VerifyResult> {
     }
 
     let signaturesVerified = false;
-    if (args.pubkeyPath) {
-      const pem = readFileSync(args.pubkeyPath, 'utf-8');
-      const pubkey = loadPublicKey(pem);
+    const keyPaths = args.pubkeyPaths ?? (args.pubkeyPath ? [args.pubkeyPath] : []);
+    if (args.requireHybrid === true && keyPaths.length === 0) {
+      return {
+        recordCount: chainCount,
+        chainVerified: true,
+        signaturesVerified: false,
+        exitCode: 2,
+        message: '--require-hybrid needs at least one --pubkey',
+      };
+    }
+    if (keyPaths.length > 0) {
+      const keys = keyPaths.map((p) => loadVerifyKey(readFileSync(p, 'utf-8')));
       try {
-        await reader.verifySignatures(pubkey);
+        await reader.verifySignatures(keys, { requireHybrid: args.requireHybrid === true });
         signaturesVerified = true;
       } catch (err) {
         /* c8 ignore next */
@@ -108,7 +126,7 @@ export async function runVerify(args: VerifyArgs): Promise<VerifyResult> {
     }
 
     const parts = [`chain ok (${chainCount} records)`];
-    if (signaturesVerified) parts.push('signatures ok');
+    if (signaturesVerified) parts.push(args.requireHybrid === true ? 'signatures ok (all post-quantum hybrid)' : 'signatures ok');
     return {
       recordCount: chainCount,
       chainVerified: true,
@@ -129,7 +147,8 @@ export function usageString(): string {
     '  guardian-verify <audit.jsonl> [--pubkey <pem>]',
     '',
     'Options:',
-    '  --pubkey <pem>   Path to an ed25519 public key (PEM). When supplied, signatures are verified.',
+    '  --pubkey <file>    Public key: ed25519 PEM or a hybrid `mldsa65-ed25519:` key. Repeatable.',
+    '  --require-hybrid   Every record must carry a post-quantum (ML-DSA-65 + Ed25519) signature.',
     '  --help, -h       Show this message.',
   ].join('\n');
 }

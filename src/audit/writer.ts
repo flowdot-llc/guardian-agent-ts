@@ -5,7 +5,6 @@
 import type { FileHandle } from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import type { KeyObject } from 'node:crypto';
 import { ulid } from 'ulidx';
 
 import type {
@@ -14,7 +13,7 @@ import type {
 } from '../types.js';
 import { SPEC_VERSION } from '../types.js';
 import { GENESIS_HASH, computeRecordHash, canonicalJsonStringify } from './chain.js';
-import { signRecord } from './signature.js';
+import { signRecord, type AuditSigningKey } from './signature.js';
 import type { Attestor } from './attestor.js';
 import { payloadFromRecord } from './attestor.js';
 
@@ -27,8 +26,12 @@ export interface AuditLogWriterOptions {
   sessionId: string;
   /** File permission mode. Defaults to 0o600. */
   fileMode?: number;
-  /** ed25519 private key. When set, every record is signed. SPEC §2.6 (v0.5+). */
-  signWith?: KeyObject;
+  /**
+   * Signing key. When set, every record is signed. SPEC §2.6 (v0.5+).
+   * A hybrid key (`generateHybridKeyPair`) signs ML-DSA-65 + Ed25519 (post-quantum);
+   * a node KeyObject signs classical ed25519.
+   */
+  signWith?: AuditSigningKey;
   /**
    * Called once on open() when an existing log is reopened. Fires with the
    * last record so the host can detect unclean shutdown (last record was
@@ -70,7 +73,7 @@ export class AuditLogWriter {
   private closed = false;
   private _tipHash: string = GENESIS_HASH;
   private queue: Promise<unknown> = Promise.resolve();
-  private readonly signWith: KeyObject | undefined;
+  private readonly signWith: AuditSigningKey | undefined;
   private readonly onTipRecovered:
     | ((lastRecord: AuditRecord) => void | Promise<void>)
     | undefined;
